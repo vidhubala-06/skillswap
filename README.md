@@ -83,16 +83,54 @@ From the first match to the final video session, the whole swap lifecycle happen
 
 ## 🏗️ Architecture
 
+```mermaid
+flowchart LR
+    User(["👤 User<br/>Browser"])
+
+    subgraph Vercel["☁️ Vercel · Frontend"]
+        React["React 19 + Vite<br/>Tailwind CSS · React Router<br/>Axios · Socket.io Client"]
+    end
+
+    subgraph Render["⚙️ Render · Backend"]
+        API["Express 5 REST API<br/>JWT httpOnly cookies<br/>Rate limiting · RBAC"]
+        WS["Socket.io Server<br/>Live chat · Notifications"]
+        CRON["node-cron Jobs<br/>Reminders · Request expiry<br/>Stale swaps · Quiz cleanup"]
+    end
+
+    DB[("🗄️ MySQL · Aiven<br/>Raw SQL via mysql2")]
+
+    subgraph External["🔌 Third-Party Services"]
+        Gemini["Google Gemini<br/>AI quiz questions"]
+        Cloud["Cloudinary<br/>Image uploads"]
+        Resend["Resend<br/>Transactional emails"]
+        JaaS["JaaS (Jitsi)<br/>Video meetings"]
+    end
+
+    User --> React
+    React -- "REST /api" --> API
+    React <-- "WebSocket" --> WS
+    API --> DB
+    CRON --> DB
+    CRON --> WS
+    API --> Gemini
+    API --> Cloud
+    API --> Resend
+    API --> JaaS
 ```
-┌──────────────┐    REST + WebSocket    ┌──────────────────┐      SQL      ┌───────────┐
-│  React (Vite)│ ─────────────────────► │ Express + Socket │ ────────────► │   MySQL   │
-│   Vercel     │ ◄───────────────────── │     Render       │               │   Aiven   │
-└──────────────┘                        └────────┬─────────┘               └───────────┘
-                                                 │
-                         ┌───────────────┬───────┴────────┬──────────────┐
-                         ▼               ▼                ▼              ▼
-                    Gemini API      Cloudinary         Resend          JaaS
-                  (quiz questions)  (image uploads)   (emails)     (video calls)
+
+### 🔁 Swap Lifecycle
+
+```mermaid
+flowchart TD
+    A["🔍 Find Match<br/>Two-way skill matching"] --> B["📨 Send Swap Request"]
+    B --> C{"Recipient<br/>responds?"}
+    C -- "Accepts" --> D["💬 Chat & Schedule Session"]
+    C -- "Rejects / Cancelled" --> X["❌ Closed"]
+    C -- "No reply in 7 days" --> X
+    D --> E["🎥 Video Session via JaaS"]
+    E --> F["✅ Mark Complete"]
+    F --> G["⏳ Set Cooldown<br/>0 to 365 days"]
+    D -. "Prolonged inactivity" .-> H["🔓 Auto-released"]
 ```
 
 The backend follows a **modular structure**: every feature (auth, quiz, matching, swaps, chat, admin...) has its own `routes → controller → queries` layers, keeping business logic and SQL cleanly separated.
